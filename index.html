@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GOMU GOMU — Rubber Finger Instrument</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:         #05050a;
+    --surface:    rgba(10, 10, 20, 0.45);
+    --border:     rgba(255, 255, 255, 0.06);
+    --accent:     #00f0ff; /* Neon cyan */
+    --accent-glow: rgba(0, 240, 255, 0.3);
+    --text:       #f5f7fa;
+    --muted:      rgba(245, 247, 250, 0.5);
+    --r:          16px;
+    --gradient:   linear-gradient(135deg, #00f0ff, #8c52ff);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Hidden camera element */
+  #cam {
+    position: absolute;
+    width: 2px; height: 2px;
+    opacity: 0; pointer-events: none;
+  }
+
+  /* Fullscreen main canvas */
+  #stage {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    z-index: 1;
+  }
+
+  /* Glassmorphism utility */
+  .glass {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  }
+
+  /* ════════════════════════════════
+     START / LOADING OVERLAY
+  ════════════════════════════════ */
+  #overlay {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    background: radial-gradient(circle at center, #0e0e1f 0%, #05050a 100%);
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.6s;
+  }
+
+  .start-card {
+    width: 100%; max-width: 440px;
+    text-align: center;
+    padding: 40px 32px;
+    border-radius: 24px;
+    animation: rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 16px;
+    text-shadow: 0 0 10px var(--accent-glow);
+  }
+
+  .wordmark {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: clamp(48px, 10vw, 64px);
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 20px;
+  }
+
+  .tagline {
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--muted);
+    margin-bottom: 36px;
+  }
+  .tagline b { color: var(--text); font-weight: 600; }
+
+  .btn-start {
+    font-family: 'Inter', sans-serif;
+    font-weight: 600; font-size: 15px;
+    color: #05050a;
+    background: var(--gradient);
+    border: none; border-radius: 12px;
+    padding: 16px 36px;
+    cursor: pointer;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, filter 0.2s;
+    box-shadow: 0 4px 20px var(--accent-glow);
+  }
+  .btn-start:hover {
+    transform: translateY(-3px) scale(1.02);
+    filter: brightness(1.1);
+    box-shadow: 0 6px 24px var(--accent-glow);
+  }
+  .btn-start:active {
+    transform: translateY(-1px) scale(0.98);
+    filter: brightness(0.95);
+  }
+  .btn-start:disabled {
+    opacity: 0.6; cursor: wait; transform: none; box-shadow: none;
+  }
+
+  .status-line {
+    margin-top: 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    min-height: 18px;
+  }
+
+  .error-msg {
+    margin-top: 20px;
+    padding: 14px 18px;
+    background: rgba(255, 60, 60, 0.08);
+    border: 1px solid rgba(255, 60, 60, 0.15);
+    border-radius: 12px;
+    font-size: 13px;
+    color: #ffb3b3;
+    line-height: 1.6;
+    display: none;
+  }
+  .error-msg.show { display: block; }
+
+  /* ════════════════════════════════
+     HUD PANELS
+  ════════════════════════════════ */
+  #infoPanel {
+    position: fixed; top: 24px; left: 24px;
+    padding: 16px 20px;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .info-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    line-height: 1.1;
+  }
+
+  .info-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  #hud {
+    position: fixed; top: 24px; right: 24px;
+    padding: 16px 20px;
+    z-index: 10;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    min-width: 190px;
+    pointer-events: none;
+  }
+
+  .hud-row {
+    display: flex; justify-content: space-between; gap: 20px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .hud-row:last-child { margin-bottom: 0; }
+  .hud-row .val {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .live-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #2a2a3d;
+    margin-right: 8px;
+    vertical-align: middle;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .live-dot.on {
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+
+  /* ════════════════════════════════
+     INSTRUCTION GUIDE (BOTTOM CENTER)
+  ════════════════════════════════ */
+  #guide {
+    position: fixed; bottom: 32px; left: 50%;
+    transform: translateX(-50%);
+    padding: 16px 28px;
+    z-index: 10;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: center;
+    max-width: 90%;
+    width: 480px;
+    pointer-events: none;
+    border-radius: 50px;
+  }
+  .g-content {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-weight: 500;
+  }
+  .g-icon {
+    font-size: 18px;
+    animation: pulse 2s infinite;
+  }
+
+  /* ════════════════════════════════
+     ANIMATIONS
+  ════════════════════════════════ */
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: none; }
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: none; }
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+  }
+
+  #infoPanel, #hud, #guide {
+    animation: fadeUp 0.8s 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* ════════════════════════════════
+     RESPONSIVE
+  ════════════════════════════════ */
+  @media (max-width: 640px) {
+    #infoPanel { top: 16px; left: 16px; padding: 12px 16px; }
+    #hud { display: none; }
+    #guide {
+      bottom: 20px;
+      width: calc(100% - 32px);
+      padding: 12px 20px;
+      font-size: 11px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #infoPanel, #hud, #guide, .start-card, .g-icon { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<video id="cam" playsinline muted></video>
+<canvas id="stage"></canvas>
+
+<!-- ══ START OVERLAY ══ -->
+<div id="overlay">
+  <div class="start-card glass">
+    <p class="eyebrow">Rubber Finger Simulator</p>
+    <h1 class="wordmark">GOMU GOMU</h1>
+    <p class="tagline">
+      Tarik jari tanganmu dengan tangan satunya untuk memanjangkannya seperti <b>tangan karet Luffy</b>!<br>
+      Diproses real-time tanpa filter filteran.
+    </p>
+
+    <button class="btn-start" id="startBtn">Aktifkan Kamera</button>
+    <p class="status-line" id="statusLine"></p>
+    <div class="error-msg" id="errBox"></div>
+  </div>
+</div>
+
+<!-- ══ INFO PANEL ══ -->
+<div class="glass" id="infoPanel">
+  <div class="info-title">GOMU GOMU</div>
+  <div class="info-sub">Rubber Finger Instrument</div>
+</div>
+
+<!-- ══ HUD PANEL ══ -->
+<div class="glass" id="hud">
+  <div class="hud-row">
+    <span><span class="live-dot" id="liveDot"></span>STATUS</span>
+    <span class="val" id="hudStatus">MENCARI</span>
+  </div>
+  <div class="hud-row">
+    <span>TANGAN</span>
+    <span class="val" id="hudHands">0 / 2</span>
+  </div>
+  <div class="hud-row">
+    <span>PULL STATE</span>
+    <span class="val" id="hudPull">NORMAL</span>
+  </div>
+</div>
+
+<!-- ══ GUIDE ══ -->
+<div class="glass" id="guide">
+  <div class="g-content">
+    <span class="g-icon">🫵</span>
+    <span>Cubit ujung jari (tangan kiri/kanan) dengan tangan satunya lalu tarik!</span>
+  </div>
+</div>
+
+<!-- MediaPipe CDNs -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ── DOM Elements ── */
+  const videoEl   = document.getElementById('cam');
+  const canvas    = document.getElementById('stage');
+  const ctx       = canvas.getContext('2d');
+  const overlay   = document.getElementById('overlay');
+  const startBtn  = document.getElementById('startBtn');
+  const statusLine= document.getElementById('statusLine');
+  const errBox    = document.getElementById('errBox');
+  const liveDot   = document.getElementById('liveDot');
+  const hudStatus = document.getElementById('hudStatus');
+  const hudHands  = document.getElementById('hudHands');
+  const hudPull   = document.getElementById('hudPull');
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  /* ── Landmark Mapping Definitions ── */
+  const BASE_LANDMARKS = [2, 5, 9, 13, 17]; // MCP joints: Thumb, Index, Middle, Ring, Pinky
+  const PIP_LANDMARKS  = [3, 6, 10, 14, 18]; // PIP/IP joints
+  const TIP_LANDMARKS  = [4, 8, 12, 16, 20]; // Fingertips
+
+  // Create a reusable mask with feathered edges (High Resolution 512x128)
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = 512;
+  maskCanvas.height = 128;
+  const maskCtx = maskCanvas.getContext('2d');
+  
+  // Render blurred mask matching a real finger shape (with a flared base)
+  maskCtx.filter = 'blur(3px)'; // 3px blur keeps the fingertip razor-sharp!
+  maskCtx.fillStyle = 'black';
+  maskCtx.beginPath();
+  maskCtx.moveTo(0, 20); // Flared top base (y = 64 - 36 * 1.22 = 20)
+  maskCtx.lineTo(76, 28); // Normal top edge start
+  maskCtx.lineTo(465, 28); // Normal top edge end
+  maskCtx.arc(465, 64, 36, -Math.PI/2, Math.PI/2); // Rounded fingertip
+  maskCtx.lineTo(76, 100); // Normal bottom edge start
+  maskCtx.lineTo(0, 108); // Flared bottom base (y = 64 + 36 * 1.22 = 108)
+  maskCtx.closePath();
+  maskCtx.fill();
+
+  // Apply a linear gradient fade at the base to blend seamlessly into hand skin
+  const grad = maskCtx.createLinearGradient(0, 0, 130, 0);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(0.2, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,1)');
+  
+  maskCtx.globalCompositeOperation = 'destination-in';
+  maskCtx.fillStyle = grad;
+  maskCtx.fillRect(0, 0, 512, 128);
+  maskCtx.globalCompositeOperation = 'source-over';
+
+  // Create offscreen canvas for seamless composite rendering with unified shadow
+  const offscreenCanvas = document.createElement('canvas');
+  const oCtx = offscreenCanvas.getContext('2d');
+
+  /* ── Hand States ── */
+  let mpCamera = null;
+  let mpHands  = null;
+  let lastDetectTime = 0;
+
+  const trackedHands = [
+    {
+      active: false,
+      lastSeen: 0,
+      wrist: { x: 0, y: 0 },
+      landmarks: [],
+      rawLandmarks: [],
+      isPinching: false,
+      pinchCenter: { x: 0, y: 0 },
+      pinchDistance: 0,
+      visualTips: Array.from({ length: 5 }, () => {
+        const texCanvas = document.createElement('canvas');
+        texCanvas.width = 512;
+        texCanvas.height = 128;
+        return {
+          x: 0, y: 0,
+          vx: 0, vy: 0,
+          isStretched: false,
+          pullingHandId: null,
+          currentPos: { x: 0, y: 0 },
+          textureCanvas: texCanvas,
+          hasTexture: false
+        };
+      })
+    },
+    {
+      active: false,
+      lastSeen: 0,
+      wrist: { x: 0, y: 0 },
+      landmarks: [],
+      rawLandmarks: [],
+      isPinching: false,
+      pinchCenter: { x: 0, y: 0 },
+      pinchDistance: 0,
+      visualTips: Array.from({ length: 5 }, () => {
+        const texCanvas = document.createElement('canvas');
+        texCanvas.width = 512;
+        texCanvas.height = 128;
+        return {
+          x: 0, y: 0,
+          vx: 0, vy: 0,
+          isStretched: false,
+          pullingHandId: null,
+          currentPos: { x: 0, y: 0 },
+          textureCanvas: texCanvas,
+          hasTexture: false
+        };
+      })
+    }
+  ];
+
+  function updateTrackedHand(idx, inc, now) {
+    const th = trackedHands[idx];
+    const wasActive = th.active || (now - th.lastSeen < 600);
+
+    th.active = true;
+    th.lastSeen = now;
+    th.wrist = inc.wrist;
+    th.landmarks = inc.landmarks;
+    th.rawLandmarks = inc.rawLandmarks;
+
+    // Use two-level hysteresis threshold based on pinchRatio for snappy detection & release
+    const threshold = th.isPinching ? 0.40 : 0.36;
+    const isPinchingNow = inc.pinchRatio < threshold;
+
+    if (isPinchingNow) {
+      th.isPinching = true;
+      th.pinchLossCount = 0;
+    } else {
+      if (th.isPinching) {
+        th.pinchLossCount = (th.pinchLossCount || 0) + 1;
+        // Release immediately if clearly open (pinchRatio > 0.44) OR if it fails for 2 consecutive frames
+        if (inc.pinchRatio > 0.44 || th.pinchLossCount >= 2) {
+          th.isPinching = false;
+          th.pinchLossCount = 0;
+        }
+      } else {
+        th.isPinching = false;
+        th.pinchLossCount = 0;
+      }
+    }
+    th.pinchCenter = inc.pinchCenter;
+    th.pinchDistance = inc.pinchDistance;
+
+    // Snap visual tips if they are uninitialized (0,0) OR if the hand was completely inactive
+    for (let f = 0; f < 5; f++) {
+      const vt = th.visualTips[f];
+      const trueTip = th.landmarks[TIP_LANDMARKS[f]];
+
+      if (!wasActive || (vt.x === 0 && vt.y === 0)) {
+        vt.x = trueTip.x;
+        vt.y = trueTip.y;
+        vt.vx = 0;
+        vt.vy = 0;
+        vt.isStretched = false;
+        vt.isStretching = false;
+        vt.pullingHandId = null;
+        vt.hasTexture = false;
+        vt.smoothC = null;
+        vt.smoothTheta = null;
+        vt.smoothL = null;
+      }
+    }
+  }
+
+  /* ── Canvas Resize ── */
+  function resize() {
+    canvas.width  = Math.floor(window.innerWidth  * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width  = window.innerWidth  + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Resize offscreen canvas to match high-DPI dimensions
+    offscreenCanvas.width = canvas.width;
+    offscreenCanvas.height = canvas.height;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  /* ── Math Helpers ── */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const dist  = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+  const lerp  = (a, b, t) => a + (b - a) * t;
+
+  /* ── Cover Crop Helper (mirrors CSS background cover) ── */
+  function coverRect(srcW, srcH, dstW, dstH) {
+    const r = srcW / srcH > dstW / dstH
+      ? { sw: srcH * dstW / dstH, sh: srcH }
+      : { sw: srcW, sh: srcW * dstH / dstW };
+    r.sx = (srcW - r.sw) / 2;
+    r.sy = (srcH - r.sh) / 2;
+    return r;
+  }
+
+  /* ── Map normalized MediaPipe coords to screen coords ── */
+  function getScreenCoords(lx, ly, vw, vh, cw, ch) {
+    const r = coverRect(vw, vh, cw, ch);
+    const px = lx * vw;
+    const py = ly * vh;
+    const cx = px - r.sx;
+    const cy = py - r.sy;
+    const xUnmirrored = cx * (cw / r.sw);
+    const y = cy * (ch / r.sh);
+    const x = cw - xUnmirrored; // Horizontal mirroring
+    return { x, y };
+  }
+
+  /* ── Draw Normal Camera Backdrop (No filters) ── */
+  function drawBackdrop(w, h) {
+    const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+    if (!vw || !vh) {
+      ctx.fillStyle = '#05050a';
+      ctx.fillRect(0, 0, w, h);
+      return;
+    }
+    const r = coverRect(vw, vh, w, h);
+    ctx.save();
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(videoEl, r.sx, r.sy, r.sw, r.sh, 0, 0, w, h);
+    ctx.restore();
+  }
+
+  /* ── Process MediaPipe Hand Results ── */
+  function processResults(results) {
+    const w = window.innerWidth, h = window.innerHeight;
+    const vw = videoEl.videoWidth || 1280, vh = videoEl.videoHeight || 720;
+    const now = performance.now();
+
+    // Map incoming hands from MediaPipe
+    const incoming = [];
+    if (results.multiHandLandmarks) {
+      for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+        const rawLms = results.multiHandLandmarks[i];
+        const lms = rawLms.map(lm => getScreenCoords(lm.x, lm.y, vw, vh, w, h));
+        const wrist = lms[0];
+
+        // Scale-invariant pinch logic (Thumb tip 4 and Index tip 8)
+        const tTip = lms[4];
+        const iTip = lms[8];
+        const pDist = dist(tTip.x, tTip.y, iTip.x, iTip.y);
+        
+        // Calculate raw distance relative to hand size (wrist 0 to middle MCP 9)
+        const d_thumb_index_raw = dist(rawLms[4].x, rawLms[4].y, rawLms[8].x, rawLms[8].y);
+        const hand_scale_raw = dist(rawLms[0].x, rawLms[0].y, rawLms[9].x, rawLms[9].y) || 0.1;
+        const pinchRatio = d_thumb_index_raw / hand_scale_raw;
+        
+        const pinchCenter = {
+          x: (tTip.x + iTip.x) / 2,
+          y: (tTip.y + iTip.y) / 2
+        };
+
+        incoming.push({
+          landmarks: lms,
+          rawLandmarks: rawLms,
+          wrist,
+          pinchRatio,
+          pinchCenter,
+          pinchDistance: pDist
+        });
+      }
+    }
+
+    // Match incoming hands to persistent trackedHands
+    let matchedTracked = [false, false];
+
+    if (incoming.length === 1) {
+      const inc = incoming[0];
+      const w0 = trackedHands[0].wrist;
+      const w1 = trackedHands[1].wrist;
+      const d0 = dist(inc.wrist.x, inc.wrist.y, w0.x, w0.y);
+      const d1 = dist(inc.wrist.x, inc.wrist.y, w1.x, w1.y);
+
+      let matchIdx = 0;
+      if (!trackedHands[0].active && !trackedHands[1].active) {
+        matchIdx = 0;
+      } else if (trackedHands[0].active && !trackedHands[1].active) {
+        matchIdx = 0;
+      } else if (!trackedHands[0].active && trackedHands[1].active) {
+        matchIdx = 1;
+      } else {
+        matchIdx = (d0 < d1) ? 0 : 1;
+      }
+
+      updateTrackedHand(matchIdx, inc, now);
+      matchedTracked[matchIdx] = true;
+    } else if (incoming.length === 2) {
+      const inc0 = incoming[0];
+      const inc1 = incoming[1];
+      const w0 = trackedHands[0].wrist;
+      const w1 = trackedHands[1].wrist;
+
+      if (!trackedHands[0].active && !trackedHands[1].active) {
+        updateTrackedHand(0, inc0, now);
+        updateTrackedHand(1, inc1, now);
+      } else {
+        const dist_00_11 = dist(inc0.wrist.x, inc0.wrist.y, w0.x, w0.y) + dist(inc1.wrist.x, inc1.wrist.y, w1.x, w1.y);
+        const dist_01_10 = dist(inc0.wrist.x, inc0.wrist.y, w1.x, w1.y) + dist(inc1.wrist.x, inc1.wrist.y, w0.x, w0.y);
+
+        if (dist_00_11 < dist_01_10) {
+          updateTrackedHand(0, inc0, now);
+          updateTrackedHand(1, inc1, now);
+        } else {
+          updateTrackedHand(1, inc0, now);
+          updateTrackedHand(0, inc1, now);
+        }
+      }
+      matchedTracked[0] = true;
+      matchedTracked[1] = true;
+    }
+
+    // Mark unmatched hands as inactive (grace period handles them)
+    for (let i = 0; i < 2; i++) {
+      if (!matchedTracked[i]) {
+        trackedHands[i].active = false;
+      }
+    }
+
+    // Proximity and interaction loop
+    for (let pullingIdx = 0; pullingIdx < 2; pullingIdx++) {
+      const targetIdx = pullingIdx === 0 ? 1 : 0;
+      const pullingHand = trackedHands[pullingIdx];
+      const targetHand  = trackedHands[targetIdx];
+
+      if (pullingHand.active) {
+        if (pullingHand.isPinching) {
+          // Check if already pulling a finger
+          let pulledFingerIndex = targetHand.visualTips.findIndex(
+            vt => vt.isStretched && vt.pullingHandId === pullingIdx
+          );
+
+          if (pulledFingerIndex !== -1) {
+            targetHand.visualTips[pulledFingerIndex].currentPos = pullingHand.pinchCenter;
+          } else {
+            const isTargetValid = targetHand.active || (now - targetHand.lastSeen < 600);
+            if (isTargetValid && targetHand.landmarks.length > 0) {
+              // Look for closest fingertip
+              let closestFingerIndex = -1;
+              let minDist = 80; // Generous proximity threshold
+
+              for (let f = 0; f < 5; f++) {
+                const trueTip = targetHand.landmarks[TIP_LANDMARKS[f]];
+                const d = dist(trueTip.x, trueTip.y, pullingHand.pinchCenter.x, pullingHand.pinchCenter.y);
+                if (d < minDist) {
+                  minDist = d;
+                  closestFingerIndex = f;
+                }
+              }
+
+              if (closestFingerIndex !== -1) {
+                const vt = targetHand.visualTips[closestFingerIndex];
+                vt.isStretched = true;
+                vt.isStretching = true;
+                vt.pullingHandId = pullingIdx;
+                vt.currentPos = pullingHand.pinchCenter;
+
+                // Render loop will extract the texture dynamically on every frame
+              }
+            }
+          }
+        } else {
+          // Pulling hand is active but NOT pinching -> release its pulls
+          targetHand.visualTips.forEach(vt => {
+            if (vt.pullingHandId === pullingIdx) {
+              vt.isStretched = false;
+              vt.pullingHandId = null;
+            }
+          });
+        }
+      } else {
+        // Pulling hand is inactive
+        const pullingHandLostForGood = (now - pullingHand.lastSeen > 120);
+        if (pullingHandLostForGood) {
+          targetHand.visualTips.forEach(vt => {
+            if (vt.pullingHandId === pullingIdx) {
+              vt.isStretched = false;
+              vt.pullingHandId = null;
+            }
+          });
+        } else {
+          // Keep active at last known pinchCenter during grace period
+          let pulledFingerIndex = targetHand.visualTips.findIndex(
+            vt => vt.isStretched && vt.pullingHandId === pullingIdx
+          );
+          if (pulledFingerIndex !== -1) {
+            targetHand.visualTips[pulledFingerIndex].currentPos = pullingHand.pinchCenter;
+          }
+        }
+      }
+    }
+
+    lastDetectTime = now;
+    updateHUD();
+  }
+
+  /* ── HUD and State Info Updater ── */
+  function updateHUD() {
+    const now = performance.now();
+    const alive = (trackedHands[0].active || trackedHands[1].active) && (now - lastDetectTime) < 600;
+    
+    liveDot.classList.toggle('on', alive);
+    hudStatus.textContent = alive ? 'MELACAK' : 'MENCARI';
+
+    let count = 0;
+    if (trackedHands[0].active) count++;
+    if (trackedHands[1].active) count++;
+    hudHands.textContent = count + ' / 2';
+
+    const anyStretched = trackedHands.some(th => 
+      th.visualTips.some(vt => vt.isStretched)
+    );
+    hudPull.textContent = anyStretched ? 'PULLING' : 'NORMAL';
+    hudPull.style.color = anyStretched ? '#00f0ff' : '#f5f7fa';
+  }
+
+  /* ── Crop Clean Texture of the Finger (High Resolution) ── */
+  function extractFingerTexture(C, theta_raw, L_raw, targetCanvas) {
+    const tCtx = targetCanvas.getContext('2d');
+    tCtx.clearRect(0, 0, 512, 128);
+    tCtx.save();
+    
+    // Center transformation inside 512x128 canvas
+    tCtx.translate(262.5, 64);
+    // Align horizontally
+    tCtx.rotate(-theta_raw);
+    // Scale crop to fit texture size (X: 405px length, Y: 950px height to crop narrow center line of skin)
+    tCtx.scale(405 / L_raw, 950 / L_raw);
+    // Draw raw video frame centered
+    tCtx.drawImage(videoEl, -C.x, -C.y);
+    tCtx.restore();
+
+    // Apply feathering composite mask
+    tCtx.globalCompositeOperation = 'destination-in';
+    tCtx.drawImage(maskCanvas, 0, 0);
+    tCtx.globalCompositeOperation = 'source-over';
+  }
+
+  /* ── Render Stretched Rubber Finger ── */
+  function drawStretchedFinger(pBase, pPip, pTip, visualTip, fingerIdx) {
+    const L_dest = dist(pBase.x, pBase.y, visualTip.x, visualTip.y);
+    const L_normal = dist(pBase.x, pBase.y, pTip.x, pTip.y); // Use full finger length as reference
+    if (L_dest < 2 || L_normal < 2) return;
+
+    // Add a small extra length (+18px) to fully cover the real fingertip
+    const L_dest_drawn = L_dest + 18;
+
+    const theta_dest = Math.atan2(visualTip.y - pBase.y, visualTip.x - pBase.x);
+    // Adjusted width factor to match real finger thickness (approx 0.52 of proximal phalanx)
+    const W_normal = dist(pBase.x, pBase.y, pPip.x, pPip.y) * 0.52;
+    // Scale destination height to account for mask margin (capsule is 72px high in 128px canvas)
+    const W_dest = W_normal * (128 / 72);
+
+    // 1. Clear offscreen canvas and render finger onto it (without shadows to avoid seams)
+    oCtx.clearRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
+    oCtx.save();
+    oCtx.setTransform(dpr, 0, 0, dpr, 0, 0); // Keep visual coordinates matched to screen scale
+    oCtx.translate(pBase.x, pBase.y);
+    oCtx.rotate(theta_dest);
+
+    // Create a perfectly smooth clipping path representing the pinched finger shape
+    oCtx.beginPath();
+    const steps = 40;
+    const pointsTop = [];
+    const pointsBottom = [];
+
+    const stretchRatio = L_dest_drawn / L_normal;
+    let maxPinch = 0;
+    if (stretchRatio > 1.0) {
+      maxPinch = 0.45 * Math.min((stretchRatio - 1.0) / 1.5, 0.72);
+    }
+
+    for (let i = 0; i <= steps; i++) {
+      const x = (i / steps) * L_dest_drawn;
+      const t = x / L_dest_drawn;
+      // Smooth taper shape (narrow in the middle, thick at ends)
+      const pinch = 4 * t * (1 - t);
+      const scale = 1.0 - maxPinch * pinch;
+      let h_half = (W_normal * scale) / 2;
+
+      // Add anatomical base flare for the first 15% of the finger length to blend into the palm
+      if (t < 0.15) {
+        const flareT = t / 0.15;
+        const flareFactor = 1.0 + 0.22 * Math.pow(1.0 - flareT, 2); // 1.22x at base
+        h_half *= flareFactor;
+      }
+
+      pointsTop.push({ x, y: -h_half });
+      pointsBottom.push({ x, y: h_half });
+    }
+
+    // Trace path
+    oCtx.moveTo(pointsTop[0].x, pointsTop[0].y);
+    for (let i = 1; i <= steps; i++) {
+      oCtx.lineTo(pointsTop[i].x, pointsTop[i].y);
+    }
+    for (let i = steps; i >= 0; i--) {
+      oCtx.lineTo(pointsBottom[i].x, pointsBottom[i].y);
+    }
+    oCtx.closePath();
+    oCtx.clip();
+
+    // Draw the 3 clean texture slices straight inside the clipped region
+    const B_start_tex = 130; // texture base slice boundary
+    const B_end_tex = 80;    // texture tip slice boundary
+    const W_src = 512;
+    const H_src = 128;
+
+    const B_start_dest = L_normal * (B_start_tex / W_src);
+    const B_end_dest   = L_normal * (B_end_tex / W_src);
+
+    if (L_dest_drawn <= B_start_dest + B_end_dest) {
+      oCtx.drawImage(visualTip.textureCanvas, 0, 0, W_src, H_src, 0, -W_dest / 2, L_dest_drawn, W_dest);
+    } else {
+      const L_mid = L_dest_drawn - B_start_dest - B_end_dest;
+      const W_mid = W_src - B_start_tex - B_end_tex;
+
+      // Base slice
+      oCtx.drawImage(visualTip.textureCanvas, 0, 0, B_start_tex, H_src, 0, -W_dest / 2, B_start_dest, W_dest);
+
+      // Tip/Fingernail slice drawn at the end
+      oCtx.drawImage(visualTip.textureCanvas, W_src - B_end_tex, 0, B_end_tex, H_src, L_dest_drawn - B_end_dest, -W_dest / 2, B_end_dest, W_dest);
+
+      // Middle stretched skin (single seam-free draw call)
+      oCtx.drawImage(visualTip.textureCanvas, B_start_tex, 0, W_mid, H_src, B_start_dest, -W_dest / 2, L_mid, W_dest);
+    }
+
+    oCtx.restore();
+
+    // 2. Draw the offscreen canvas onto the main canvas with a unified shadow
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); // pixel space
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+    ctx.shadowBlur = 8 * dpr;
+    ctx.drawImage(offscreenCanvas, 0, 0);
+    ctx.restore();
+  }
+
+  /* ── Main Render Loop ── */
+  let lastTime = performance.now();
+
+  function render(now) {
+    const w = window.innerWidth, h = window.innerHeight;
+    const dt = Math.min((now - lastTime) / 1000, 0.1); // cap dt at 100ms
+    lastTime = now;
+
+    // Draw Crisp Backdrop
+    drawBackdrop(w, h);
+
+    // Update and draw hands
+    for (let idx = 0; idx < 2; idx++) {
+      const H = trackedHands[idx];
+      const isValid = H.active || (now - H.lastSeen < 600);
+
+      if (isValid && H.landmarks.length > 0) {
+        for (let f = 0; f < 5; f++) {
+          const baseIdx = BASE_LANDMARKS[f];
+          const pipIdx  = PIP_LANDMARKS[f];
+          const tipIdx  = TIP_LANDMARKS[f];
+
+          const pBase = H.landmarks[baseIdx];
+          const pPip  = H.landmarks[pipIdx];
+          const pTip  = H.landmarks[tipIdx];
+
+          const vt = H.visualTips[f];
+
+          if (vt.isStretching) {
+            if (vt.isStretched) {
+              // Position locks to pulling hand's pinch center
+              vt.x = vt.currentPos.x;
+              vt.y = vt.currentPos.y;
+              vt.vx = 0;
+              vt.vy = 0;
+            } else {
+              // Physics spring snap-back animation with dynamic sub-stepping for mathematical stability
+              // We ensure each physics sub-step is at most 1ms (0.001s), making it impossible to blow up
+              const subSteps = Math.max(1, Math.ceil(dt / 0.001));
+              const subDt = dt / subSteps;
+
+              const k = 480; // Tension stiffness
+              const c = 14;  // Rubbery damping coefficient
+
+              for (let stepIdx = 0; stepIdx < subSteps; stepIdx++) {
+                const dx = pTip.x - vt.x;
+                const dy = pTip.y - vt.y;
+
+                const ax = k * dx - c * vt.vx;
+                const ay = k * dy - c * vt.vy;
+
+                vt.vx += ax * subDt;
+                vt.vy += ay * subDt;
+                vt.x  += vt.vx * subDt;
+                vt.y  += vt.vy * subDt;
+              }
+
+              const finalDx = pTip.x - vt.x;
+              const finalDy = pTip.y - vt.y;
+              const finalDist = Math.hypot(finalDx, finalDy);
+              const finalVel  = Math.hypot(vt.vx, vt.vy);
+
+              // Snapping threshold (only snap when almost stationary and very close)
+              if (finalDist < 0.5 && finalVel < 0.5) {
+                vt.x = pTip.x;
+                vt.y = pTip.y;
+                vt.vx = 0;
+                vt.vy = 0;
+                vt.isStretching = false; // Finished snapping, turn off stretching!
+                vt.hasTexture = false;
+                vt.smoothC = null;
+                vt.smoothTheta = null;
+                vt.smoothL = null;
+              }
+            }
+
+            // If the finger is active (either pulled or currently snapping back)
+            const isAnimating = dist(vt.x, vt.y, pTip.x, pTip.y) > 2.5 || Math.hypot(vt.vx, vt.vy) > 1.5;
+            const L_dest = dist(pBase.x, pBase.y, vt.x, vt.y);
+            const L_normal = dist(pBase.x, pBase.y, pTip.x, pTip.y);
+
+            if (vt.isStretched || isAnimating) {
+              // Retrieve raw landmarks for unmirrored video cropping
+              const rawLms = H.rawLandmarks;
+              const vw = videoEl.videoWidth || 1280;
+              const vh = videoEl.videoHeight || 720;
+
+              if (rawLms && rawLms.length > 0) {
+                const pBase_raw = { x: rawLms[baseIdx].x * vw, y: rawLms[baseIdx].y * vh };
+                const pPip_raw  = { x: rawLms[pipIdx].x * vw,  y: rawLms[pipIdx].y * vh };
+
+                const dx = pPip_raw.x - pBase_raw.x;
+                const dy = pPip_raw.y - pBase_raw.y;
+                const L_proximal = Math.hypot(dx, dy) || 0.1;
+
+                // Project stable fingertip along Base -> PIP vector
+                const lengthRatio = (f === 0) ? 1.65 : 1.95;
+                const L_raw = L_proximal * lengthRatio;
+
+                if (L_raw >= 2) {
+                  const theta_raw = Math.atan2(dy, dx);
+                  const C_raw = {
+                    x: pBase_raw.x + dx * (lengthRatio * 0.5),
+                    y: pBase_raw.y + dy * (lengthRatio * 0.5)
+                  };
+
+                  // Apply low-pass smoothing filter to prevent high-frequency jitter
+                  if (!vt.smoothC) {
+                    vt.smoothC = { x: C_raw.x, y: C_raw.y };
+                    vt.smoothTheta = theta_raw;
+                    vt.smoothL = L_raw;
+                  } else {
+                    vt.smoothC.x = lerp(vt.smoothC.x, C_raw.x, 0.15);
+                    vt.smoothC.y = lerp(vt.smoothC.y, C_raw.y, 0.15);
+
+                    let diff = theta_raw - vt.smoothTheta;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    vt.smoothTheta += diff * 0.15;
+
+                    vt.smoothL = lerp(vt.smoothL, L_raw, 0.15);
+                  }
+
+                  // Extract texture in real-time matching latest exposure and lighting
+                  extractFingerTexture(vt.smoothC, vt.smoothTheta, vt.smoothL, vt.textureCanvas);
+                  vt.hasTexture = true;
+                }
+              }
+
+              // Draw the stretched finger if it is over-extended OR if it is actively snapping back (animating)
+              const isSnappingBack = !vt.isStretched;
+              if ((L_dest > L_normal || isSnappingBack) && vt.hasTexture) {
+                drawStretchedFinger(pBase, pPip, pTip, vt, f);
+              }
+            } else {
+              // Inactive, reset smooth variables
+              vt.smoothC = null;
+              vt.smoothTheta = null;
+              vt.smoothL = null;
+            }
+          } else {
+            // Not stretching, snap position to tip instantly without running physics or drawing
+            vt.x = pTip.x;
+            vt.y = pTip.y;
+            vt.vx = 0;
+            vt.vy = 0;
+          }
+        }
+      } else {
+        // Completely lost, reset visual tips positions and smooth variables
+        H.visualTips.forEach(vt => {
+          vt.isStretched = false;
+          vt.pullingHandId = null;
+          vt.vx = 0;
+          vt.vy = 0;
+          vt.hasTexture = false; // Reset cached texture flag
+          vt.smoothC = null;
+          vt.smoothTheta = null;
+          vt.smoothL = null;
+        });
+      }
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  /* ── MediaPipe Model Init ── */
+  function setupMediaPipe() {
+    mpHands = new Hands({
+      locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+    });
+    mpHands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.65,
+      minTrackingConfidence: 0.65
+    });
+    mpHands.onResults(processResults);
+  }
+
+  function showError(msg) {
+    errBox.textContent = msg;
+    errBox.classList.add('show');
+    startBtn.disabled = false;
+    startBtn.textContent = 'Coba Lagi';
+    statusLine.textContent = '';
+  }
+
+  /* ── Start Camera Connection ── */
+  async function start() {
+    startBtn.disabled = true;
+    startBtn.textContent = 'Memuat…';
+    errBox.classList.remove('show');
+    statusLine.textContent = 'Memuat model pelacakan tangan…';
+
+    try {
+      if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+        throw new Error('LIB_MISSING');
+      }
+      setupMediaPipe();
+      mpCamera = new Camera(videoEl, {
+        onFrame: async () => {
+          await mpHands.send({ image: videoEl });
+        },
+        width: 1280, height: 720
+      });
+      await mpCamera.start();
+
+      // Fade out start overlay
+      overlay.style.opacity = '0';
+      overlay.style.pointerEvents = 'none';
+      setTimeout(() => overlay.style.display = 'none', 600);
+
+      // Start renderer
+      requestAnimationFrame(render);
+
+    } catch (err) {
+      console.error(err);
+      const msg =
+        err.message === 'LIB_MISSING'
+          ? 'Gagal memuat model. Hubungkan internet lalu muat ulang.'
+        : err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError'
+          ? 'Akses kamera ditolak. Izinkan akses kamera di browser Anda.'
+        : err.name === 'NotFoundError'
+          ? 'Kamera tidak terdeteksi pada perangkat ini.'
+          : 'Gagal mengaktifkan kamera. Periksa izin kamera browser.';
+      showError(msg);
+    }
+  }
+
+  startBtn.addEventListener('click', start);
+
+})();
+</script>
+</body>
+</html>
